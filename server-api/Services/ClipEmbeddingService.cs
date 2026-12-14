@@ -39,10 +39,12 @@ namespace ServerApi.Services
             {
                 try
                 {
-                    var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/embed", payload, JsonOptions, cancellationToken)
+                    var response = await _httpClient.PostAsJsonAsync($"{_baseUrl}/embed", 
+                    payload, JsonOptions, cancellationToken)
                         .ConfigureAwait(false);
                     response.EnsureSuccessStatusCode();
-                    var body = await response.Content.ReadFromJsonAsync<EmbedResponse>(JsonOptions, cancellationToken)
+                    var body = await response.Content.ReadFromJsonAsync<EmbedResponse>(JsonOptions, 
+                    cancellationToken)
                         .ConfigureAwait(false);
                     if (body?.Embeddings == null) return new List<float[]>();
                     return body.Embeddings.Select(x => x.ToArray()).ToList();

@@ -1,0 +1,5 @@
+__pycache__/
+Dependencies/
+Dependencies.zip
+deps.txt
+.venv/

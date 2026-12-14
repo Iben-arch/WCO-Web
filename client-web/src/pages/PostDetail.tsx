@@ -815,7 +815,7 @@ const PostDetail: React.FC = () => {
     if (!post?.id) return;
     try {
       setSourceAnalyzing(true);
-      const data = await adminAPI.getPostSourceScreening(post.id);
+      const data = await postsAPI.getPostSourceScreening(post.id);
       setSourceScreening(data);
     } catch (err) {
       console.error(err);
@@ -827,7 +827,7 @@ const PostDetail: React.FC = () => {
 
   const fetchManipulationApi = async (): Promise<AiScreeningResult> => {
     if (manipApiCacheRef.current) return manipApiCacheRef.current;
-    const data = await adminAPI.getPostManipulationScreening(post!.id);
+    const data = await postsAPI.getPostManipulationScreening(post!.id);
     manipApiCacheRef.current = data;
     return data;
   };
@@ -851,7 +851,7 @@ const PostDetail: React.FC = () => {
     try {
       setAiAnalyzing(true);
       // ยิงคนละ endpoint กับ analyzeManipulation — ไม่ share cache
-      const data = await adminAPI.getPostAiGeneratedScreening(post.id);
+      const data = await postsAPI.getPostAiGeneratedScreening(post.id);
       setAiScreening(data);
     } catch (err) {
       console.error(err);
@@ -1103,11 +1103,15 @@ const PostDetail: React.FC = () => {
                 )}
 
                 <div className="mercari-actions-block">
-                  {isAdminViewer && (
+                  {!!currentUser && (
                     <div className="pd-admin-tools mb-3">
                       <div className="pd-admin-tools-header-plain">
-                        <i className="fas fa-shield-alt" aria-hidden />
-                        <span>เครื่องมือแอดมิน (AI)</span>
+                        <i className="fas fa-search" aria-hidden />
+                        <span>เครื่องมือตรวจสอบภาพ</span>
+                      </div>
+                      <div className="pd-ai-disclaimer" style={{ display: 'flex', alignItems: 'flex-start', gap: '0.4rem', padding: '0.5rem 0.7rem', margin: '0 0 0.5rem', background: 'rgba(255,193,7,0.10)', borderRadius: '0.45rem', border: '1px solid rgba(255,193,7,0.25)', fontSize: '0.72rem', color: '#856404', lineHeight: 1.45 }}>
+                        <i className="fas fa-exclamation-triangle" aria-hidden style={{ marginTop: '0.15rem', flexShrink: 0, color: '#e2a308' }} />
+                        <span>เครื่องมือนี้เป็นเครื่องมือตรวจสอบเบื้องต้น ไม่ได้มีความแม่นยำ 100% ควรใช้วิจารณญาณในการตัดสินใจ</span>
                       </div>
                       <div className="pd-admin-tools-actions">
                       <div className="pd-admin-tools-actions">
@@ -1197,7 +1201,6 @@ const PostDetail: React.FC = () => {
                                 <div className="pd-ai-result-header">
                                   <span className="pd-ai-result-icon">{ml.variant==='danger'?'🚨':ml.variant==='warning'?'⚠️':'✅'}</span>
                                   <span className="pd-ai-result-title"><span className="pd-ai-result-subtitle">{ml.text}</span></span>
-                                  <span className={`pd-ai-risk-badge pd-ai-risk-badge--${getRiskVariant(manipulationScreening.manipulationRiskPct)}`}>{manipulationScreening.manipulationRiskPct.toFixed(0)}%</span>
                                 </div>
                               </div>
                             );
@@ -1227,7 +1230,6 @@ const PostDetail: React.FC = () => {
                                 <div className="pd-ai-result-header">
                                   <span className="pd-ai-result-icon">{al.variant==='danger'?'🚨':al.variant==='warning'?'⚠️':'✅'}</span>
                                   <span className="pd-ai-result-title"><span className="pd-ai-result-subtitle">{al.text}</span></span>
-                                  <span className={`pd-ai-risk-badge pd-ai-risk-badge--${getRiskVariant(aiScreening.aiGeneratedRiskPct)}`}>{aiScreening.aiGeneratedRiskPct.toFixed(0)}%</span>
                                 </div>
                                 <p className="pd-ai-result-detail" style={{fontSize:'0.72rem',color:'#64748b'}}>วิเคราะห์จากความเรียบของภาพ / การขาดสัญญาณ noise</p>
                               </div>

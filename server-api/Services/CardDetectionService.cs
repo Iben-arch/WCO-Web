@@ -9,25 +9,23 @@ using Emgu.CV.Util;
 namespace ServerApi.Services
 {
     /// <summary>
-    /// Detects rectangular trading cards in an image.
+    /// ระบบตรวจจับการ์ดเกม (Trading cards) ที่มีรูปทรงสี่เหลี่ยมในภาพ
     ///
-    /// Strategy (in order):
-    ///   0. Color-based background segmentation — estimates dominant background color from
-    ///      border pixels, builds a foreground mask via color distance, uses it to enhance
-    ///      contour detection when the background is sufficiently uniform.
-    ///   1. Projection-based grid detection  — best for seller photos where cards are arranged in a grid
-    ///      on a uniform background (table/mat).  Finds horizontal/vertical gaps between cards using
-    ///      a foreground-mask projection, then crops each grid cell.
-    ///   2. Contour-based detection (multi-scale) — fallback for single cards, mixed piles, or varied
-    ///      backgrounds. Uses adaptive-thresholded edge detection + contour filtering with card
-    ///      aspect-ratio constraints. Runs at multiple scales (1×, 0.75×, 0.5×) to catch small cards.
-    ///   3. Grid completion — after detection, infers missing cards if some are missing
-    ///      from an otherwise regular grid pattern.
-    ///   4. Perspective correction — when a detected quad is not axis-aligned, applies a
-    ///      perspective warp to produce a properly oriented rectangular crop.
-    ///   5. MSER text-region scoring — validates each candidate by checking for text-like
-    ///      regions (card names, stats, numbers). Real cards score higher; plain background
-    ///      rectangles are penalised.
+    /// กลยุทธ์การทำงาน (ตามลำดับ):
+    ///   0. Color-based background segmentation (การแยกพื้นหลังด้วยสี) — ประเมินสีพื้นหลังหลักจาก
+    ///      พิกเซลขอบภาพ แล้วสร้างหน้ากาก (Foreground mask) ด้วยความแตกต่างของสี นำไปช่วยเสริม
+    ///      การหาเส้นขอบหากภาพพื้นหลังมีความเรียบสม่ำเสมอเพียงพอ
+    ///   1. Projection-based grid detection (การค้นหาตารางด้วยการฉายภาพ) — เหมาะสุดสำหรับภาพถ่ายจากผู้ขาย
+    ///      ที่วางการ์ดเรียงเป็นตารางบนพื้นหลังเรียบๆ (โต๊ะ/แผ่นรอง) โดยหาช่องว่างแนวตั้ง/แนวนอนระหว่างการ์ด
+    ///   2. Contour-based detection (การหาเส้นขอบแบบหลายขนาด) — ระบบสำรองสำหรับการ์ดใบเดียว การ์ดกองรวมกัน 
+    ///      หรือพื้นหลังที่ซับซ้อน ใช้วิธี Adaptive-threshold ร่วมกับการคัดกรองสัดส่วนของการ์ด ทำงานในหลายระดับ 
+    ///      ขนาดภาพ (1×, 0.75×, 0.5×) เพื่อดักจับการ์ดขนาดเล็ก
+    ///   3. Grid completion (การเติมเต็มช่องว่างในตาราง) — หลังจากตรวจพบ ระบบจะคาดเดาและเติมตำแหน่ง
+    ///      ของการ์ดที่แหว่งหายไป หากพบว่าส่วนใหญ่เรียงตัวกันเป็นตารางที่ชัดเจน
+    ///   4. Perspective correction (การปรับแก้เปอร์สเปกทีฟ) — หากกรอบที่พบมีการเอียง ระบบจะทำ
+    ///      Perspective warp เพื่อดึงภาพการ์ดให้กลับมาเป็นสี่เหลี่ยมผืนผ้าตั้งตรงที่ถูกต้อง
+    ///   5. MSER text-region scoring (การให้คะแนนบริเวณตัวอักษร) — ตรวจสอบและยืนยันการ์ดแต่ละใบ 
+    ///      โดยดูจากพื้นที่ที่คล้ายตัวอักษร (ชื่อการ์ด, ค่าสถานะ, ตัวเลข) การ์ดจริงจะได้คะแนนสูง ส่วนสิ่งของหรือพื้นหลังจะถูกลดคะแนน
     /// </summary>
     public class CardDetectionService
     {
@@ -191,17 +189,21 @@ namespace ServerApi.Services
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════════════
-        // Method 0 — Color-based background segmentation
+        // Method 0 — Color-based background segmentation (การแยกพื้นหลังโดยอาศัยสี)
         // ══════════════════════════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Estimates the dominant background color from border pixels and creates a
-        /// foreground mask (white = card, black = background). Returns null if the
-        /// background is too varied for reliable segmentation.
+        /// แยกการ์ดออกจากพื้นหลังโดยอาศัยความแตกต่างของ "สี" เป็นหลัก เพื่อสร้าง "หน้ากาก (Mask)" 
+        /// (สีขาว = การ์ด, สีดำ = พื้นหลัง) จะคืนค่า null ถ้าระดับสีของพื้นหลังมีความหลากหลายเกินไป
         ///
-        /// Works well when cards sit on a uniform mat/table where border pixels
-        /// represent the background color. The mask is used to enhance contour
-        /// detection in ContourDetection.
+        /// ทำงานได้ดีเยี่ยมเมื่อการ์ดถูกวางเรียงบนพื้นหลังที่มีสีเรียบหรือสีเดียวกัน (เช่น แผ่นรองเล่นการ์ด หรือโต๊ะ) 
+        /// โดยหน้ากาก (Mask) ที่ได้จากวิธีนี้จะถูกส่งไปช่วยเสริมความแม่นยำในการค้นหาเส้นขอบ (Contour Detection)
+        /// 
+        /// หลักการทำงานโดยย่อ:
+        /// 1. สุ่มตัวอย่างสีจากขอบภาพ เพื่อประเมินสีพื้นหลังหลัก (HSV)
+        /// 2. ตรวจสอบความสม่ำเสมอของพื้นหลัง ถ้ามีความหลากหลายเกินไปให้ยกเลิก
+        /// 3. สร้างหน้ากาก (Mask) โดยเปรียบเทียบพิกเซลที่สีต่างจากพื้นหลังเป็นภาพการ์ด
+        /// 4. ปรับแต่งรูปทรง (Morphological cleanup) เติมเต็มช่องโหว่และจุดรบกวนให้สมบูรณ์
         /// </summary>
         private static Mat? TryColorBackgroundMask(Mat working)
         {
@@ -280,18 +282,19 @@ namespace ServerApi.Services
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════════════
-        // Method 1 — Edge-projection grid detection
+        // Method 1 — Edge-projection grid detection (การค้นหาตารางการ์ดด้วยการฉายเส้นขอบ)
         // ══════════════════════════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Detects a grid of cards using gradient-magnitude projections.
+        /// ตรวจหาการ์ดที่วางเรียงกันเป็นตาราง (Grid) โดยใช้วิธีฉายค่าความชันของสี (Gradient-magnitude projections)
         ///
-        /// Key insight: background (table/mat) is uniform → near-zero gradient.
-        ///              Cards have artwork + borders → high gradient.
-        ///              Gaps between cards → zero gradient valley.
+        /// หลักการสำคัญ:
+        /// 1. พื้นหลัง (โต๊ะ/แผ่นรอง) มีสีเรียบสม่ำเสมอ → ค่า Gradient เข้าใกล้ศูนย์
+        /// 2. ตัวการ์ดมีภาพวาดและเส้นขอบ → ค่า Gradient สูงมาก
+        /// 3. ช่องว่างระหว่างการ์ด → เป็นหุบเขาของ Gradient ที่มีค่าเป็นศูนย์
         ///
-        /// This approach requires NO background colour estimation, so it works even when
-        /// cards extend all the way to the image edges.
+        /// วิธีนี้ไม่จำเป็นต้องใช้การประมาณค่าสีของพื้นหลังเลย จึงสามารถทำงานได้ดีแม้ว่า
+        /// การ์ดจะวางชิดขอบภาพจนไม่มีพื้นที่ว่างของพื้นหลังให้เห็น
         /// </summary>
         private List<Rectangle> TryGridDetection(Mat working, Mat gray, int minArea)
         {
@@ -539,12 +542,13 @@ namespace ServerApi.Services
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════════════
-        // Method 2 — Multi-scale contour-based detection
+        // Method 2 — Multi-scale contour-based detection (การค้นหาเส้นขอบแบบหลายขนาด)
         // ══════════════════════════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// Runs contour detection at multiple scales (1×, 0.75×, 0.5×) to catch both
-        /// large and small cards in high-resolution images. Merges results across scales.
+        /// รันการตรวจหาเส้นขอบ (Contour detection) ในหลายระดับขนาด (1×, 0.75×, 0.5×) 
+        /// เพื่อให้สามารถตรวจจับการ์ดได้ทั้งขนาดใหญ่และขนาดเล็กในภาพที่มีความละเอียดสูง 
+        /// จากนั้นจึงนำผลลัพธ์ที่ได้จากทุกขนาดมารวมเข้าด้วยกัน
         /// </summary>
         private List<Rectangle> MultiScaleContourDetection(Mat working, Mat gray, Mat? bgMask, int minArea)
         {
@@ -719,13 +723,13 @@ namespace ServerApi.Services
         }
 
         // ══════════════════════════════════════════════════════════════════════════════════════════
-        // Method 3 — Grid completion
+        // Method 3 — Grid completion (การเติมเต็มช่องว่างในตาราง)
         // ══════════════════════════════════════════════════════════════════════════════════════════
 
         /// <summary>
-        /// After detection, checks if the found cards form a regular grid.  
-        /// If some grid positions are empty, infers cards at those positions using the median
-        /// card size and the detected column/row layout.
+        /// หลังจากค้นพบการ์ดแล้ว ระบบจะตรวจสอบว่าการ์ดที่พบนั้นเรียงตัวกันเป็นตารางที่สม่ำเสมอหรือไม่
+        /// หากพบว่ามีบางตำแหน่งในตารางว่างเปล่า (การ์ดแหว่งหรือหายไป) ระบบจะคาดเดาและเติมเต็มการ์ด
+        /// ในตำแหน่งเหล่านั้น โดยอ้างอิงจากขนาดการ์ดค่ามัธยฐาน (Median) และรูปแบบของแถว/คอลัมน์ที่ตรวจพบ
         /// </summary>
         private static List<Rectangle> CompleteGrid(List<Rectangle> rects, int imgW, int imgH)
         {
@@ -916,8 +920,8 @@ namespace ServerApi.Services
         }
 
         /// <summary>
-        /// Applies perspective correction ONLY when the card is genuinely skewed.
-        /// Conservative guards prevent warping axis-aligned crops or multi-card regions.
+        /// ปรับแก้เปอร์สเปกทีฟ (Perspective correction) เฉพาะในกรณีที่การ์ดมีความเอียงบิดเบี้ยวจริงๆ เท่านั้น
+        /// โดยมีเงื่อนไขป้องกันอย่างรัดกุม เพื่อไม่ให้ไปดึงภาพการ์ดที่ตรงอยู่แล้ว หรือพื้นที่ที่มีการ์ดหลายใบซ้อนกันให้เสียรูปทรง
         /// </summary>
         private static Mat OrientCard(Mat crop)
         {
@@ -1051,7 +1055,7 @@ namespace ServerApi.Services
             return kept;
         }
 
-        /// <summary>Scores a region by its texture richness (card art = high texture, plain table = low).</summary>
+        /// <summary>ให้คะแนนแต่ละพื้นที่จากความสมบูรณ์ของพื้นผิว (ภาพบนการ์ด = พื้นผิวสูง/มีรายละเอียดมาก, โต๊ะเปล่า = พื้นผิวต่ำ/เรียบเนียน)</summary>
         private static double TextureScore(Mat gray, Rectangle rect)
         {
             int x = Math.Max(0, rect.X), y = Math.Max(0, rect.Y);
@@ -1076,16 +1080,15 @@ namespace ServerApi.Services
         }
 
         /// <summary>
-        /// MSER-based text-region likelihood score for a candidate rectangle.
+        /// ให้คะแนนความน่าจะเป็นของพื้นที่ตัวอักษรสำหรับกรอบสี่เหลี่ยมที่ตรวจพบ โดยใช้ MSER (Maximally Stable Extremal Regions)
         ///
-        /// Trading cards have text (name, stats, numbers, descriptions). Plain background
-        /// rectangles (table edges, box sides) do not. This score uses MSER (Maximally
-        /// Stable Extremal Regions) to detect clusters of small, high-contrast blobs
-        /// that look like text characters, then returns a normalised score [0, 1].
+        /// การ์ดเกม (Trading cards) มักจะมีตัวอักษร (ชื่อ, ค่าสถานะ, ตัวเลข, คำอธิบาย) ในขณะที่พื้นหลังเปล่าๆ 
+        /// (ขอบโต๊ะ, ข้างกล่อง) จะไม่มี ระบบนี้ใช้ MSER ในการตรวจหาการรวมกลุ่มของจุดที่มีขนาดเล็กและความคมชัดสูง 
+        /// ซึ่งมีลักษณะคล้ายตัวอักษร จากนั้นจะคืนค่าคะแนนแบบ Normalised [0, 1]
         ///
-        /// MSER is built into OpenCV and runs in ~1ms per ROI — no Tesseract dependency.
-        /// We filter MSER regions by size (small), aspect ratio (roughly character-shaped),
-        /// and density (characters cluster together in lines).
+        /// อัลกอริทึม MSER มีอยู่ใน OpenCV และทำงานเร็วมาก (~1ms ต่อ ROI) โดยไม่ต้องพึ่งพา Tesseract
+        /// ระบบจะทำการคัดกรองพื้นที่ MSER ตามขนาด (ต้องเล็ก), สัดส่วน (รูปทรงคล้ายตัวอักษร), 
+        /// และความหนาแน่น (ตัวอักษรมักจะเกาะกลุ่มกันเป็นบรรทัด)
         /// </summary>
         private static double TextLikelihoodScore(Mat gray, Rectangle rect)
         {
@@ -1140,13 +1143,11 @@ namespace ServerApi.Services
         }
 
         /// <summary>
-        /// Measures the contrast between the border strip of a candidate rectangle
-        /// and the area just outside it. Real trading cards have a visible edge/border
-        /// that creates a transition from card surface to background. Fragments of
-        /// artwork that sit inside a card have NO such transition — the pixels just
-        /// outside the crop look the same as the pixels inside.
+        /// วัดค่าความเปรียบต่าง (Contrast) ระหว่างแถบเส้นขอบด้านในของการ์ด และพื้นที่ที่อยู่ถัดออกไปด้านนอก
+        /// การ์ดของจริงจะมีขอบเขตที่เห็นได้ชัดเจน ซึ่งสร้างจุดตัดระหว่างพื้นผิวของการ์ดและพื้นหลัง
+        /// ในขณะที่ถ้าเป็นแค่ชิ้นส่วนภาพที่อยู่ด้านในของการ์ด จะ "ไม่มี" จุดตัดนี้ (พิกเซลด้านนอกกับด้านในจะกลืนกัน)
         ///
-        /// Returns a normalised score [0, ~1]; higher = stronger border contrast.
+        /// คืนค่าคะแนนแบบ Normalised [0, ~1]; ยิ่งคะแนนสูง = ยิ่งเห็นความเปรียบต่างของขอบชัดเจน
         /// </summary>
         private static double BorderContrastScore(Mat gray, Rectangle rect)
         {

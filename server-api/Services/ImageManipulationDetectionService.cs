@@ -101,22 +101,22 @@ namespace ServerApi.Services
 
                 // Step 4: Sigmoid Normalisation → [5, 85] ───────────────────────
                 // ╔══════════════════════════════════════════════════════════════╗
-                // ║ Calibrate จากข้อมูลจริง (29 Apr 2026):                      ║
-                // ║                         ภาพตัดต่อ    ภาพจริง               ║
-                // ║   ELA:                   14.65       19.04  ← กลับด้าน!     ║
-                // ║   MFR:                    8.02        6.83  ← แยกได้นิดหน่อย ║
-                // ║   Chroma:                44.70       17.88  ← แยกได้ชัดมาก!  ║
-                // ║   JpegZone:               0.26        0.40  ← กลับด้าน!     ║
-                // ║   FFT:                    0.58        1.06  ← กลับด้าน!     ║
+                // ║ Calibrate จากข้อมูลจริง (29 Apr 2026):                          ║
+                // ║                         ภาพตัดต่อ    ภาพจริง                   ║
+                // ║   ELA:                   14.65       19.04  ← กลับด้าน!        ║
+                // ║   MFR:                    8.02        6.83  ← แยกได้นิดหน่อย    ║
+                // ║   Chroma:                44.70       17.88  ← แยกได้ชัดมาก!    ║
+                // ║   JpegZone:               0.26        0.40  ← กลับด้าน!        ║
+                // ║   FFT:                    0.58        1.06  ← กลับด้าน!        ║
                 // ╚══════════════════════════════════════════════════════════════╝
                 // Chroma Noise = ตัวแยกหลัก (ภาพตัดต่อ = คนละ White Balance)
                 // MFR          = ตัวแยกรอง (Noise Pattern ต่างกัน)
                 // ELA/FFT/JPEG = ไม่น่าเชื่อถือ สำหรับภาพการ์ด (ผลกลับด้าน)
-                double chromaRisk = SigmoidN(chromaNoise, 20.0, 42.0, 3.5);  // จริง ~18 → ต่ำ / ตัดต่อ ~45 → สูง
-                double mfrRisk    = SigmoidN(mfrScore,    5.5,  11.0, 3.5);  // จริง ~6.8 → กลาง-ต่ำ / ตัดต่อ ~8+ → กลาง-สูง
-                double elaRisk    = SigmoidN(globalEla,   12.0, 25.0, 2.5);  // ไม่น่าเชื่อถือ — ลดบทบาท
-                double jpegRisk   = SigmoidN(jpegZone,    0.15, 0.55, 2.5);  // ไม่น่าเชื่อถือ — ลดบทบาท
-                double fftRisk    = SigmoidN(fftRatio,    0.20, 1.50, 2.0);  // ไม่น่าเชื่อถือ — ลดบทบาท
+                double chromaRisk = SigmoidN(chromaNoise, 20.0, 42.0, 3.5);                     // จริง ~18 → ต่ำ / ตัดต่อ ~45 → สูง
+                double mfrRisk    = SigmoidN(mfrScore,    5.5,  11.0, 3.5);                     // จริง ~6.8 → กลาง-ต่ำ / ตัดต่อ ~8+ → กลาง-สูง
+                double elaRisk    = SigmoidN(globalEla,   12.0, 25.0, 2.5);                     // ไม่น่าเชื่อถือ — ลดบทบาท
+                double jpegRisk   = SigmoidN(jpegZone,    0.15, 0.55, 2.5);                     // ไม่น่าเชื่อถือ — ลดบทบาท
+                double fftRisk    = SigmoidN(fftRatio,    0.20, 1.50, 2.0);                     // ไม่น่าเชื่อถือ — ลดบทบาท
 
                 // Step 5: Weighted Average ──────────────────────────────────────
                 // Chroma = Primary (40%) — ตัวเดียวที่แยกได้ชัด

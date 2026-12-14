@@ -15,6 +15,7 @@ namespace ServerApi.Controllers
         private readonly SupabaseService _supabaseService;
         private readonly AuctionService _auctionService;
         private readonly RelatedPostsService _relatedPostsService;
+        private readonly PostModerationAiService _postModerationAiService;
         private readonly ILogger<PostsController> _logger;
 
         private readonly IServiceScopeFactory _scopeFactory;
@@ -23,12 +24,14 @@ namespace ServerApi.Controllers
             SupabaseService supabaseService,
             AuctionService auctionService,
             RelatedPostsService relatedPostsService,
+            PostModerationAiService postModerationAiService,
             ILogger<PostsController> logger,
             IServiceScopeFactory scopeFactory)
         {
             _supabaseService = supabaseService;
             _auctionService = auctionService;
             _relatedPostsService = relatedPostsService;
+            _postModerationAiService = postModerationAiService;
             _logger = logger;
             _scopeFactory = scopeFactory;
         }
@@ -897,6 +900,126 @@ namespace ServerApi.Controllers
                     error = "เกิดข้อผิดพลาดในการดึงข้อมูลโพสต์",
                     message = ex.Message
                 });
+            }
+        }
+
+        // ==================== PUBLIC AI SCREENING (สำหรับสมาชิกทุกคน) ====================
+
+        /// <summary>
+        /// GET /api/posts/{id}/ai-screening — เครื่องมือตรวจสอบภาพ (แหล่งที่มา)
+        /// สำหรับสมาชิกทุกคนที่ล็อกอินแล้ว (ไม่จำเป็นต้องเป็นแอดมิน)
+        /// </summary>
+        [HttpGet("{id}/ai-screening")]
+        public async Task<IActionResult> GetPostAiScreeningPublic(
+            string id,
+            [FromQuery] string mode = "all",
+            [FromQuery] bool forceRefresh = false,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = GetUserId();
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(new { success = false, error = "กรุณาเข้าสู่ระบบ" });
+
+            if (string.IsNullOrWhiteSpace(id))
+                return BadRequest(new { success = false, error = "กรุณาระบุ post id" });
+
+            try
+            {
+                var existing = await _supabaseService.GetAsync("posts", id, useServiceRole: true);
+                if (existing == null)
+                    return NotFound(new { success = false, error = "ไม่พบโพสต์ที่ระบุ" });
+
+                var normalizedMode = (mode ?? "all").Trim().ToLowerInvariant();
+                AiScreeningResult screening;
+                if (normalizedMode == "source")
+                {
+                    screening = await _postModerationAiService.AnalyzePostSourceAsync(id, forceRefresh, cancellationToken);
+                }
+                else if (normalizedMode == "manipulation")
+                {
+                    screening = await _postModerationAiService.AnalyzePostManipulationAsync(id, forceRefresh, cancellationToken);
+                }
+                else
+                {
+                    screening = await _postModerationAiService.AnalyzePostAsync(id, forceRefresh, cancellationToken);
+                }
+                return Ok(new { success = true, data = screening });
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(499, new { success = false, error = "Request cancelled" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Public GetPostAiScreening error for {PostId}", id);
+                return StatusCode(500, new { success = false, error = "เกิดข้อผิดพลาดในการวิเคราะห์ AI" });
+            }
+        }
+
+        /// <summary>
+        /// GET /api/posts/{id}/ai-screening/manipulation — ตรวจภาพตัดต่อ/ปลอมแปลง (public)
+        /// </summary>
+        [HttpGet("{id}/ai-screening/manipulation")]
+        public async Task<IActionResult> GetPostManipulationScreeningPublic(
+            string id,
+            [FromQuery] bool forceRefresh = false,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = GetUserId();
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(new { success = false, error = "กรุณาเข้าสู่ระบบ" });
+
+            if (string.IsNullOrWhiteSpace(id))
+                return BadRequest(new { success = false, error = "กรุณาระบุ post id" });
+
+            try
+            {
+                var existing = await _supabaseService.GetAsync("posts", id, useServiceRole: true);
+                if (existing == null)
+                    return NotFound(new { success = false, error = "ไม่พบโพสต์ที่ระบุ" });
+
+                var screening = await _postModerationAiService.AnalyzePostManipulationAsync(id, forceRefresh, cancellationToken);
+                return Ok(new { success = true, data = screening });
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(499, new { success = false, error = "Request cancelled" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Public GetPostManipulationScreening error for {PostId}", id);
+                return StatusCode(500, new { success = false, error = "เกิดข้อผิดพลาดในการวิเคราะห์ภาพตัดต่อ" });
+            }
+        }
+
+        /// <summary>
+        /// GET /api/posts/{id}/ai-screening/generated — ตรวจภาพสร้างจาก AI (public)
+        /// </summary>
+        [HttpGet("{id}/ai-screening/generated")]
+        public async Task<IActionResult> GetPostAiGeneratedScreeningPublic(
+            string id,
+            CancellationToken cancellationToken = default)
+        {
+            var userId = GetUserId();
+            if (string.IsNullOrEmpty(userId))
+                return Unauthorized(new { success = false, error = "กรุณาเข้าสู่ระบบ" });
+
+            if (string.IsNullOrWhiteSpace(id))
+                return BadRequest(new { success = false, error = "กรุณาระบุ post id" });
+
+            try
+            {
+                var screening = await _postModerationAiService.AnalyzeAiGeneratedOnlyAsync(id, cancellationToken);
+                return Ok(new { success = true, data = screening });
+            }
+            catch (OperationCanceledException)
+            {
+                return StatusCode(499, new { success = false, error = "Request cancelled" });
+            }
+            catch (Exception ex)
+            {
+                _logger.LogError(ex, "Public GetPostAiGeneratedScreening error for {PostId}", id);
+                return StatusCode(500, new { success = false, error = "เกิดข้อผิดพลาดในการวิเคราะห์ภาพ AI" });
             }
         }
     }

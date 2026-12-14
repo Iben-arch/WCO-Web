@@ -303,6 +303,35 @@ export const postsAPI = {
       return [];
     }
   },
+
+  // ==================== PUBLIC AI SCREENING (เครื่องมือตรวจสอบภาพ — สำหรับสมาชิกทุกคน) ====================
+
+  /** ตรวจสอบแหล่งที่มาของรูป (Reverse Image Search) — public */
+  getPostSourceScreening: async (postId: string, forceRefresh = true): Promise<AiScreeningResult> => {
+    const response = await axios.get(`/api/posts/${postId}/ai-screening`, {
+      params: { mode: 'source', forceRefresh },
+      timeout: 120000,
+    });
+    return response.data?.data;
+  },
+
+  /** ตรวจภาพตัดต่อ/ปลอมแปลง — public */
+  getPostManipulationScreening: async (postId: string, forceRefresh = false): Promise<AiScreeningResult> => {
+    const response = await axios.get(`/api/posts/${postId}/ai-screening/manipulation`, {
+      params: { forceRefresh },
+      timeout: 120000,
+    });
+    return response.data?.data;
+  },
+
+  /** ตรวจภาพสร้างจาก AI — public */
+  getPostAiGeneratedScreening: async (postId: string, forceRefresh = false): Promise<AiScreeningResult> => {
+    const response = await axios.get(`/api/posts/${postId}/ai-screening/generated`, {
+      params: { forceRefresh },
+      timeout: 120000,
+    });
+    return response.data?.data;
+  },
 };
 
 // ==================== AUCTION API ====================
